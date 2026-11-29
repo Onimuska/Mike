@@ -1,0 +1,6 @@
+# Mike — Python dependencies
+# System requirement (not a Python package): ffmpeg on your PATH.
+edge-tts==7.3.1
+
+# Optional: fully local/offline engine ("--engine piper").
+# pip install piper-tts

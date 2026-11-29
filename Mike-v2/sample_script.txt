@@ -1,0 +1,8 @@
+# voice: Captain Nova = en-US-BrianMultilingualNeural
+Narration in a small spaceport bar, three years after the war.
+Captain Nova: You're late. The shuttle leaves in ten minutes.
+Juno: Traffic on the ring road. As always.
+(Juno) She kept her voice light, like she was joking about it.
+Captain Nova: I don't care about your traffic. I care that we agreed on nine.
+Juno: We agreed on "around nine." That's not a time, it's a mood.
+Captain Nova: (long pause) ...Fine. Buy me a drink first.
