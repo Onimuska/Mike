@@ -114,6 +114,15 @@ CHAPTER_HEAD_RE = re.compile(
     r")", re.IGNORECASE)
 SEPARATOR_RE = re.compile(r"^\s*[-*_=]{3,}\s*$")
 
+# Standalone time markers that some novel exports sprinkle through the text
+# ("3:40", "2 minutes, 7 seconds"). Whole-line only, and digits are required,
+# so real prose is never touched. Mike skips these instead of reading them.
+TIMESTAMP_RE = re.compile(
+    r"^\[?(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*[ap]\.?\s*m\.?)?\]?$"
+    r"|^\d+\s*(?:hours?|hrs|minutes?|mins?|seconds?|secs?)"
+    r"(?:,\s*\d+\s*(?:hours?|hrs|minutes?|mins?|seconds?|secs?))*$",
+    re.IGNORECASE)
+
 # How a character sounds when narrating from inside their own head:
 # same voice file, slightly slower and a touch lower than their dialogue.
 HEAD_RATE = "-8%"
@@ -338,6 +347,8 @@ def parse_script_text(text: str):
         if SEPARATOR_RE.match(line):
             seps.append(len(lines))
             continue
+        if TIMESTAMP_RE.match(line):
+            continue   # time marker — skip it, don't read it aloud
         m = POV_RE.match(line)
         if m:
             lines.append((m.group("name").strip(), m.group("text").strip(), True))
@@ -503,7 +514,15 @@ async def _stitch_line(out_path, segs, clip_by_k, ext):
 
 
 async def read_aloud(lines, voices, outdir: Path, pause_ms: int, engine="edge",
-                     chapters=None, keep_lines=False):
+                     chapters=None, keep_lines=False, progress=None):
+    # progress(current, total, character_name) — optional callback used by the
+    # web UI for live progress. Never allowed to break a run.
+    def _tick(i, who):
+        if progress is not None:
+            try:
+                progress(i, len(lines), who)
+            except Exception:
+                pass
     ext = "mp3" if engine == "edge" else "wav"
     outdir.mkdir(parents=True, exist_ok=True)
     for old in list(outdir.glob("*.mp3")) + list(outdir.glob("*.wav")):
@@ -515,6 +534,7 @@ async def read_aloud(lines, voices, outdir: Path, pause_ms: int, engine="edge",
         label = (f"[{i:03d}] {name} (in their head, {voices[name]}): {text[:60]}" if is_pov
                  else f"[{i:03d}] {name} ({voices[name]}): {text[:60]}")
         print(label)
+        _tick(i, name)
         segs = split_directions(text)
         simple = len(segs) == 1 and segs[0][0] == "say"
         if not simple:
@@ -592,7 +612,8 @@ async def read_aloud(lines, voices, outdir: Path, pause_ms: int, engine="edge",
 
 
 def run_mike(script_text, outdir, pause_ms=600, engine="edge",
-             split_chapters=False, keep_lines=False, cli_overrides=None):
+             split_chapters=False, keep_lines=False, cli_overrides=None,
+             progress=None):
     """Run the whole pipeline on a script given as text. Returns output files."""
     lines, file_overrides, chapters = parse_script_text(script_text)
     if not lines:
@@ -656,7 +677,8 @@ def run_mike(script_text, outdir, pause_ms=600, engine="edge",
     print()
     return asyncio.run(read_aloud(
         lines, voices, Path(outdir), pause_ms, engine,
-        chapters=chapters if split_chapters else None, keep_lines=keep_lines))
+        chapters=chapters if split_chapters else None, keep_lines=keep_lines,
+        progress=progress))
 
 
 # ------------------------------------------------------------------ web mode --

@@ -130,6 +130,11 @@ def parse_upload(filename, data):
             "suggested": suggested}
 
 
+_STATUS = {"running": False, "current": 0, "total": 0, "who": ""}
+
+def _tick(i, total, who):
+    _STATUS["current"], _STATUS["total"], _STATUS["who"] = i, total, who
+
 def run_generation(lines, voices, pause_ms):
     with _generate_lock:
         OUTPUT_DIR.mkdir(exist_ok=True)
@@ -137,8 +142,12 @@ def run_generation(lines, voices, pause_ms):
         missing = [n for n in {t[0] for t in tuples} if n not in voices]
         if missing:
             raise ValueError("No voice chosen for: " + ", ".join(missing))
-        asyncio.run(mike.read_aloud(tuples, voices, OUTPUT_DIR, pause_ms,
-                                    engine="edge"))
+        _STATUS.update(running=True, current=0, total=len(tuples), who="")
+        try:
+            asyncio.run(mike.read_aloud(tuples, voices, OUTPUT_DIR, pause_ms,
+                                        engine="edge", progress=_tick))
+        finally:
+            _STATUS["running"] = False
     files = sorted(p.name for p in OUTPUT_DIR.glob("*.mp3")
                    if p.name != "mike_full.mp3")
     return {"files": [f"/audio/{n}" for n in files],
@@ -354,10 +363,22 @@ function playSample(voiceId) {
   SAMPLE_AUDIO.play().catch(() => {});
 }
 
+let pollTimer = null;
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
 async function generate() {
   const btn = document.getElementById("genbtn");
   btn.disabled = true;
   status("Generating… (one request per line, give it a moment)");
+  stopPolling();
+  pollTimer = setInterval(async () => {
+    try {
+      const s = await jfetch("/api/status");
+      if (s.running && s.total)
+        status("Generating… Line " + s.current + " of " + s.total + " (" + s.who + ")");
+    } catch (e) {}
+  }, 700);
   try {
     const voices = {};
     for (const k in CAST) voices[k] = CAST[k].voice;
@@ -377,8 +398,10 @@ async function generate() {
     status("Done — players are above. Inner-voice lines carry the hollow echo.");
   } catch (e) {
     status("Generate failed: " + e.message, true);
+  } finally {
+    stopPolling();
+    btn.disabled = false;
   }
-  btn.disabled = false;
 }
 
 init();
@@ -413,6 +436,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(get_voices())
             except Exception as e:
                 self._err(f"could not fetch voices (internet?): {e}")
+        elif u.path == "/api/status":
+            self._json(_STATUS)
         elif u.path == "/api/sample":
             voice = parse_qs(u.query).get("voice", [""])[0]
             try:
