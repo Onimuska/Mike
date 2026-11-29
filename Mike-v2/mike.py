@@ -510,7 +510,8 @@ async def read_aloud(lines, voices, outdir: Path, pause_ms: int, engine="edge",
         old.unlink()
     paths = []
     for i, (name, text, is_pov) in enumerate(lines, 1):
-        p = outdir / f"{i:03d}_{re.sub(r'[^\w]', '_', name)}.{ext}"
+        safe = re.sub(r"[^\w]", "_", name)
+        p = outdir / f"{i:03d}_{safe}.{ext}"
         label = (f"[{i:03d}] {name} (in their head, {voices[name]}): {text[:60]}" if is_pov
                  else f"[{i:03d}] {name} ({voices[name]}): {text[:60]}")
         print(label)
